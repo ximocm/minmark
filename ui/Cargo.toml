@@ -14,6 +14,10 @@ name = "qa_preview"
 path = "tests/qa_preview.rs"
 harness = false
 
+[[bin]]
+name = "minmark_export"
+path = "src/bin/minmark_export.rs"
+
 [dependencies]
 # `v4_10`: `gtk::FileDialog` y `gtk::AlertDialog` (diálogos §36/§3.7) están
 # tras esa feature; el runtime del sistema es GTK 4.14 (§50.1 Linux primero).
