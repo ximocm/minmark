@@ -144,13 +144,13 @@ impl Shared {
             return;
         };
         let parent = win32_surface.handle();
-        if parent.0 == 0 {
+        if parent.0.is_null() {
             eprintln!(
                 "minmark: WebView2: HWND del toplevel nulo; se reintenta en map/size_allocate"
             );
             return;
         }
-        shared.parent_hwnd.set(parent.0);
+        shared.parent_hwnd.set(parent.0 as isize);
         shared.started.set(true);
         Shared::create_environment(shared, HWND(parent.0 as *mut _));
     }

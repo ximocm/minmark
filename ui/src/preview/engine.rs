@@ -84,7 +84,7 @@ impl PreviewEngine for WebkitEngine {
         // que no pasen por el puente: la WebView conserva el documento.
         self.view.connect_decide_policy(|_, decision, _| {
             if let Some(nav) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>() {
-                if nav.navigation_action().is_some_and(|mut a| {
+                if nav.navigation_action().is_some_and(|a| {
                     a.navigation_type() == webkit6::NavigationType::LinkClicked
                 }) {
                     decision.ignore();

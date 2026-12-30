@@ -26,6 +26,12 @@ El estado del trabajo pendiente se mantiene en GitHub Issues.
   `minmark_export` incluye `src/main.rs` vía `#[path]` y al tener cada bin
   su propio harness de tests, los mismos tests se compilaban y corrían dos
   veces.
+- Windows: el stack gtk4-rs de la UI pasa de 0.9 a 0.11 (con `webkit6`
+  0.4→0.6 y glib 0.20→0.22) para enlazar contra GTK 4.24. La serie 0.9
+  referenciaba `gdk_win32_display_get_win32hcursor`, que GTK 4.24 movió a
+  cabecera privada y ya no exporta (LNK2019 al compilar la UI con
+  gvsbuild 2026.12.0); `Win32Surface::handle` y `MacosSurface::native`
+  siguen disponibles en la serie nueva.
 
 ## [0.6.2] — 2026-11-24
 
