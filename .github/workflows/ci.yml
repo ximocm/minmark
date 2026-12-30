@@ -45,7 +45,9 @@ jobs:
       # Proyectos gvsbuild de Windows; forma parte de la clave de su caché.
       GVSBUILD_PROJECTS: gtk4 pkgconf
       # Mismo GTK validado en Windows; actualizar la toolchain deliberadamente.
-      GVSBUILD_VERSION: "2026.8.0"
+      # 2026.12.0: el pin de ago-2026 dejó de construir en los runners Windows,
+      # donde MSYS2 obsoletó MINGW64 y estos migran a UCRT64.
+      GVSBUILD_VERSION: "2026.12.0"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

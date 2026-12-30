@@ -43,14 +43,16 @@ El job Linux prueba y compila en modo release, comprueba las bibliotecas
 compartidas y empaqueta el mismo binario. El artefacto `linux-x86_64` se conserva
 14 días y permite revisar el paquete desde la PR sin publicar una release.
 
-En Windows, la matriz instala GTK 4 con `gvsbuild 2026.8.0`, fijado a la
-toolchain ya validada para evitar cambiar GTK durante una corrección de release
-(los proyectos de
-`GVSBUILD_PROJECTS` se construyen una vez y su árbol `C:\gtk-build\gtk` se
-cachea con una clave que combina la versión de gvsbuild y la lista de
-proyectos), instala WiX v6 como herramienta `dotnet` (v5 dejó de tener
-soporte, ADR-005) y descarga de Microsoft, durante la ejecución, el
-instalador **offline** del WebView2 Evergreen. `scripts/package-windows.py`
+En Windows, la matriz instala GTK 4 con `gvsbuild 2026.12.0` (GTK 4.24.2,
+GLib 2.90.3), fijado a la toolchain ya validada para evitar cambiar GTK durante
+una corrección de release. El bump desde 2026.8.0 responde a que el pin dejó
+de construir en los runners de Windows: MSYS2 obsoletó MINGW64 (oct-2026) y
+estos migran a UCRT64. Los proyectos de `GVSBUILD_PROJECTS` se construyen una
+vez y su árbol `C:\gtk-build\gtk` se cachea con una clave que combina la
+versión de gvsbuild y la lista de proyectos. La matriz instala además WiX v6
+como herramienta `dotnet` (v5 dejó de tener soporte, ADR-005) y descarga de
+Microsoft, durante la ejecución, el instalador **offline** del WebView2
+Evergreen. `scripts/package-windows.py`
 recorre las tablas de importación PE de `minmark.exe` para copiar las DLLs
 no-sistema (GTK 4 y el cargador de WebView2 si está presente), arranca el
 ejecutable empaquetado bajo un tiempo de espera para descartar el error
