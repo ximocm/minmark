@@ -25,6 +25,8 @@ GitHub Issues, con milestones para las fases del desarrollo.
 - [Academic](ACADEMIC.md): matemáticas, bibliografía/CSL, notas, numeración y TOC.
 - [Composiciones](COMPOSITIONS.md): documentos multiarchivo y salida PDF combinada.
 - [QA de fase 5](qa/README.md): fixtures, casos y registro de ejecución.
+- [Campaña QA de Windows](qa/campana-windows.md): suite WIN-01–17 y criterios
+  de cierre de la fase 8.
 - [Arquitectura del core](../core/README.md): crates, interfaces y dependencias.
 - [Índice del código documentado](codebase/INDEX.md): sincronización y
   desplazamiento del editor; cobertura parcial de la UI.
