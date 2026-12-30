@@ -9,6 +9,13 @@ El estado del trabajo pendiente se mantiene en GitHub Issues.
 
 ## [Unreleased]
 
+### Añadido
+
+- `minmark_export`: comando para exportar a PDF las composiciones declaradas
+  en el `.mdproject.toml` sin abrir el editor
+  (`minmark_export <carpeta-proyecto> [salida.pdf]`); sin destino explícito
+  escribe `<nombre-de-la-composición>.pdf` en la carpeta del proyecto.
+
 ### Corregido
 
 - Tests: `cargo test` de la UI ejecuta la suite unitaria una sola vez —

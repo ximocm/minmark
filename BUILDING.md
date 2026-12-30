@@ -113,6 +113,20 @@ un lanzador de escritorio ni las bibliotecas compartidas: GTK y WebKitGTK deben
 seguir instalados. Tampoco elimina tus documentos ni los datos locales descritos
 en el [README](README.md#archivos-y-datos-locales).
 
+### Exportación sin GUI
+
+La misma compilación produce `minmark_export`, un binario que exporta a PDF las
+composiciones declaradas en el `.mdproject.toml` sin abrir el editor (mismo
+camino que File → Export Composition PDF, §20.4):
+
+```sh
+./target/release/minmark_export mi-proyecto/              # <nombre-de-la-composición>.pdf en la carpeta del proyecto
+./target/release/minmark_export mi-proyecto/ informe.pdf  # destino explícito
+```
+
+Exporta la primera composición en orden de declaración; sale 0 si el PDF se
+escribió y 1 en cualquier error, con el motivo en stderr.
+
 ## Empaquetado por plataforma
 
 [CI y releases](docs/CI.md) explica la matriz completa. Los mismos scripts se
