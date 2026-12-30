@@ -17,6 +17,11 @@ harness = false
 [[bin]]
 name = "minmark_export"
 path = "src/bin/minmark_export.rs"
+# Este bin incluye `src/main.rs` vía `#[path]`: sin esta línea, `cargo test`
+# compila y ejecuta los tests unitarios de main.rs DOS veces (cargo arma un
+# harness por bin). La lógica compartida ya se prueba en el harness del bin
+# `minmark`; este bin solo añade CLI encima, sin tests propios.
+test = false
 
 [dependencies]
 # `v4_10`: `gtk::FileDialog` y `gtk::AlertDialog` (diálogos §36/§3.7) están

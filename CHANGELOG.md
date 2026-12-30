@@ -9,6 +9,13 @@ El estado del trabajo pendiente se mantiene en GitHub Issues.
 
 ## [Unreleased]
 
+### Corregido
+
+- Tests: `cargo test` de la UI ejecuta la suite unitaria una sola vez —
+  `minmark_export` incluye `src/main.rs` vía `#[path]` y al tener cada bin
+  su propio harness de tests, los mismos tests se compilaban y corrían dos
+  veces.
+
 ## [0.6.2] — 2026-11-24
 
 ### Corregido
