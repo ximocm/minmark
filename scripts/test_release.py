@@ -86,6 +86,8 @@ class LinuxPackage(unittest.TestCase):
             target.mkdir(parents=True)
             (target / "minmark").write_bytes(b"test executable")
             (target / "minmark").chmod(0o755)
+            (target / "minmark_export").write_bytes(b"test executable")
+            (target / "minmark_export").chmod(0o755)
             for filename in ["LICENSE", "NOTICE", "README.md", "BUILDING.md", "CHANGELOG.md"]:
                 (root / filename).write_text(filename)
             dep = root / "font-dependency"
@@ -98,7 +100,9 @@ class LinuxPackage(unittest.TestCase):
                  patch.dict(os.environ, clear=True), \
                  patch.object(module.platform, "system", return_value="Linux"), \
                  patch.object(module.platform, "machine", return_value="x86_64"), \
-                 patch.object(module.subprocess, "check_output", side_effect=["libc found\n", json.dumps(metadata)]):
+                 patch.object(module.subprocess, "check_output",
+                              side_effect=["libc found\n", "libc found\n",
+                                           json.dumps(metadata)]):
                 module.main()
             archive = root / "dist/minmark-0.1.0-linux-x86_64.tar.gz"
             self.assertEqual((root / "dist/SHA256SUMS").read_text(),
@@ -106,9 +110,14 @@ class LinuxPackage(unittest.TestCase):
             with tarfile.open(archive) as tar:
                 prefix = "minmark-0.1.0-linux-x86_64/"
                 self.assertEqual(tar.getmember(prefix + "minmark").mode & 0o111, 0o111)
+                self.assertEqual(tar.getmember(prefix + "minmark_export").mode & 0o111, 0o111)
                 self.assertEqual(tar.extractfile(prefix + "third-party/typst-assets-0.13.1/NOTICE").read(),
                                  b"font license and copyright")
                 self.assertIn(prefix + "INSTALL.txt", tar.getnames())
+                install = tar.extractfile(prefix + "INSTALL.txt").read().decode()
+                self.assertIn("minmark_export", install)
+                libraries = tar.extractfile(prefix + "shared-libraries.txt").read().decode()
+                self.assertIn("== minmark_export ==", libraries)
 
 
 def load_script(name, filename):
@@ -279,6 +288,37 @@ class WindowsPackage(unittest.TestCase):
         self.assertIn("WebView2", text)
         self.assertIn("no telemetry", text)
         self.assertIn("minmark-0.1.0-windows-x86_64.exe", text)
+        self.assertIn("minmark_export.exe", text)
+
+    def test_collect_dlls_for_merges_closures_and_rejects_conflicts(self):
+        exes = [Path("minmark.exe"), Path("minmark_export.exe")]
+        closures = [{"libgtk-4-1.dll": Path("gtk/libgtk-4-1.dll")},
+                    {"libgcc_s_seh-1.dll": Path("gtk/libgcc_s_seh-1.dll")}]
+        with patch.object(self.module, "collect_dlls", side_effect=closures):
+            merged = self.module.collect_dlls_for(exes)
+        self.assertEqual(merged, {
+            "libgtk-4-1.dll": Path("gtk/libgtk-4-1.dll"),
+            "libgcc_s_seh-1.dll": Path("gtk/libgcc_s_seh-1.dll")})
+        # Un mismo nombre con dos orígenes distintos detendría el paquete.
+        conflicting = [{"shared.dll": Path("a/shared.dll")},
+                       {"shared.dll": Path("b/shared.dll")}]
+        with patch.object(self.module, "collect_dlls", side_effect=conflicting):
+            with self.assertRaises(SystemExit):
+                self.module.collect_dlls_for(exes)
+
+    def test_smoke_export_requires_usage_and_exit_zero(self):
+        good = subprocess.CompletedProcess([], 0,
+                                           stdout="uso: minmark_export <carpeta> ...\n",
+                                           stderr="")
+        with patch.object(self.module, "isolated_environment", return_value={}), \
+             patch.object(self.module.subprocess, "run", return_value=good):
+            self.module.smoke_export(Path("minmark_export.exe"), Path("."))
+        broken = subprocess.CompletedProcess([], 1, stdout="",
+                                             stderr="0xC0000135 DLL ausente")
+        with patch.object(self.module, "isolated_environment", return_value={}), \
+             patch.object(self.module.subprocess, "run", return_value=broken):
+            with self.assertRaises(SystemExit):
+                self.module.smoke_export(Path("minmark_export.exe"), Path("."))
 
     def test_stage_notices_inventory(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -413,6 +453,7 @@ Load command 9
         self.assertIn("Developer ID signing and notarization", text)
         self.assertIn("Gatekeeper", text)
         self.assertIn("WKWebView", text)
+        self.assertIn("minmark_export", text)
 
     def test_stage_notices_inventory(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -432,15 +473,31 @@ Load command 9
     def test_bundle_layout_matches_executable_prefix(self):
         # Las dylibs deben quedar donde resuelve el install name reescrito
         # (@executable_path/../Frameworks visto desde Contents/MacOS) y donde
-        # dice INSTALL.txt: minmark.app/Contents/Frameworks.
+        # dice INSTALL.txt: minmark.app/Contents/Frameworks. Ambos binarios
+        # (editor y CLI) cuelgan de Contents/MacOS.
         app = Path("/tmp/package/minmark.app")
-        contents, frameworks, binary = self.module.bundle_layout(app)
+        contents, frameworks, binary, export = self.module.bundle_layout(app)
         self.assertEqual(frameworks, app / "Contents" / "Frameworks")
         self.assertEqual(contents, app / "Contents")
-        resolved = Path(os.path.normpath(
-            binary.parent /
-            self.module.EXECUTABLE_PREFIX[len("@executable_path/"):]))
-        self.assertEqual(resolved, frameworks)
+        self.assertEqual(binary, contents / "MacOS" / "minmark")
+        self.assertEqual(export, contents / "MacOS" / "minmark_export")
+        for exe in (binary, export):
+            resolved = Path(os.path.normpath(
+                exe.parent /
+                self.module.EXECUTABLE_PREFIX[len("@executable_path/"):]))
+            self.assertEqual(resolved, frameworks)
+
+    def test_smoke_export_requires_usage_and_exit_zero(self):
+        good = subprocess.CompletedProcess([], 0,
+                                           stdout="uso: minmark_export <carpeta> ...\n",
+                                           stderr="")
+        with patch.object(self.module.subprocess, "run", return_value=good):
+            self.module.smoke_export(Path("minmark_export"), Path("."))
+        broken = subprocess.CompletedProcess([], 1, stdout="",
+                                             stderr="dyld: library not loaded")
+        with patch.object(self.module.subprocess, "run", return_value=broken):
+            with self.assertRaises(SystemExit):
+                self.module.smoke_export(Path("minmark_export"), Path("."))
 
 
 if __name__ == "__main__":

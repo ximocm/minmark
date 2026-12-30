@@ -125,7 +125,10 @@ camino que File → Export Composition PDF, §20.4):
 ```
 
 Exporta la primera composición en orden de declaración; sale 0 si el PDF se
-escribió y 1 en cualquier error, con el motivo en stderr.
+escribió y 1 en cualquier error, con el motivo en stderr. Los tres paquetes de
+release (Windows, Linux y macOS) incluyen el binario junto al editor; en
+Windows se llama `minmark_export.exe` y en macOS vive dentro de
+`minmark.app/Contents/MacOS/`.
 
 ## Empaquetado por plataforma
 
@@ -141,7 +144,9 @@ cargo build --locked --release --manifest-path ui/Cargo.toml
 python3 scripts/package-linux.py
 ```
 
-`ldd` no debe reportar ninguna biblioteca «not found».
+`ldd` no debe reportar ninguna biblioteca «not found» en ninguno de los dos
+binarios. El archivo incluye `minmark` y `minmark_export` (la CLI de
+exportación sin GUI) con sus modos de ejecución.
 
 ### Windows
 
@@ -158,10 +163,12 @@ python scripts\package-windows.py
 - `WEBVIEW2_INSTALLER` debe apuntar al instalador **offline** (Evergreen
   Standalone x64) descargado de Microsoft; el bundle Burn lo incrusta y solo
   instala el runtime de WebView2 si la máquina no lo tiene.
-- El script recorre las tablas de importación PE de `minmark.exe`, copia las
-  DLLs no-sistema (GTK 4 y el cargador de WebView2 si existe) junto al
-  ejecutable, lo lanza brevemente (fallaría con `0xC0000135` si falta una
-  DLL) y genera el `.zip` portátil, el `.msi` y el `.exe` del bundle.
+- El script recorre las tablas de importación PE de los dos ejecutables
+  (`minmark.exe` y `minmark_export.exe`), copia las DLLs no-sistema (GTK 4 y
+  el cargador de WebView2 si existe) junto al ejecutable, lo lanza
+  brevemente (fallaría con `0xC0000135` si falta una DLL), ejecuta
+  `minmark_export.exe --help` para validar su cierre de dependencias y
+  genera el `.zip` portátil, el `.msi` y el `.exe` del bundle.
 - También incluye y compila los schemas de GTK necesarios para los selectores
   de archivos. El paquete los localiza junto a `minmark.exe`, con independencia
   de la carpeta desde la que se arranque. Las comprobaciones del paquete usan
@@ -191,7 +198,9 @@ python3 scripts/package-macos.py
   `@executable_path`/`@loader_path`, firma ad-hoc (Developer ID y
   notarización están pendientes: Gatekeeper avisa en el primer arranque),
   comprueba que no queda ninguna ruta de Homebrew, lanza el binario
-  brevemente y crea el `.dmg` y el `.tar.gz`.
+  brevemente, ejecuta `minmark_export --help` sobre el bundle y crea el
+  `.dmg` y el `.tar.gz`. El `.app` lleva los dos binarios en
+  `Contents/MacOS/`.
 
 ## Liberar espacio después de compilar
 

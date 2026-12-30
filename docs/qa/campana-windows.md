@@ -215,9 +215,9 @@ orden y numeración en Preview y PDF; los errores son observables.
    único con los ajustes efectivos (§20.4).
 2. Revisión visual página a página del PDF académico exportado (notas al
    pie, tablas, captions, TOC).
-3. Opcional si la máquina tiene build de fuentes: `minmark_export` sobre la
-   misma carpeta (no se distribuye en los paquetes; registrar el resultado
-   por separado).
+3. Con el paquete instalado (o el ZIP portátil): `minmark_export.exe` sobre
+   la misma carpeta desde PowerShell — la CLI se distribuye en los paquetes;
+   comparar el PDF con el del paso 1 y registrar el resultado por separado.
 
 **Esperado:** el PDF de composición coincide con el Preview paginado; la
 revisión visual exhaustiva queda registrada (pendiente desde 2026-10-27).

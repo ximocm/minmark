@@ -84,13 +84,15 @@ def info_plist(version):
 
 
 def bundle_layout(app):
-    """Rutas del `.app`: `Contents`, la carpeta de dylibs y el binario.
+    """Rutas del `.app`: `Contents`, la carpeta de dylibs y los binarios.
 
     `FRAMEWORKS_SUBDIR` es relativo a la raíz del bundle (no a `Contents`),
     que es donde resuelve `EXECUTABLE_PREFIX` visto desde `MacOS/`.
     """
     contents = app / "Contents"
-    return contents, app / FRAMEWORKS_SUBDIR, contents / "MacOS" / "minmark"
+    return (contents, app / FRAMEWORKS_SUBDIR,
+            contents / "MacOS" / "minmark",
+            contents / "MacOS" / "minmark_export")
 
 
 def stage_notices(stage, metadata):
@@ -142,6 +144,10 @@ def install_text(version):
         "blank, run the built-in diagnostic and paste its output when\n"
         "reporting the problem (ISSUE-57):\n"
         "  minmark.app/Contents/MacOS/minmark --check-preview\n"
+        "\n"
+        "The app also bundles minmark_export, a command-line tool that\n"
+        "exports a project's compositions to PDF without opening the editor:\n"
+        "  minmark.app/Contents/MacOS/minmark_export <project-folder> [output.pdf]\n"
     )
 
 
@@ -177,14 +183,19 @@ def resolve_dependency(dep, staged_names, extra_dirs=()):
     raise SystemExit(f"Cannot locate dependency: {dep}")
 
 
-def collect_and_rewrite(binary, frameworks):
-    """Copia las dylibs no-sistema a Frameworks y reescribe las rutas."""
+def collect_and_rewrite(binaries, frameworks):
+    """Copia las dylibs no-sistema a Frameworks y reescribe las rutas.
+
+    `binaries` son los ejecutables del bundle (el editor y la CLI): el
+    primero stagea las dylibs y los siguientes solo registran sus
+    reescrituras, porque sus dependencias ya están en Frameworks.
+    """
     staged_names = set()
-    rewrites = {binary: []}
-    queue = [binary]
+    rewrites = {binary: [] for binary in binaries}
+    queue = list(binaries)
     while queue:
         image = queue.pop()
-        prefix = EXECUTABLE_PREFIX if image == binary else LOADER_PREFIX
+        prefix = EXECUTABLE_PREFIX if image in binaries else LOADER_PREFIX
         rpaths = image_rpaths(image)
         for dep in otool_deps(image):
             if is_system_dependency(dep) or is_internal_dependency(dep):
@@ -206,11 +217,11 @@ def collect_and_rewrite(binary, frameworks):
                 args += ["-change", old, new]
             args.append(str(image))
             run(args)
-        if image != binary:
+        if image not in binaries:
             run(["install_name_tool", "-id", LOADER_PREFIX + image.name, str(image)])
     # Ya no queda ninguna dependencia @rpath: elimina los LC_RPATH absolutos
     # (p. ej. de Homebrew) para que el bundle no dependa de su prefijo.
-    for image in [binary] + sorted(frameworks.glob("*.dylib")):
+    for image in list(binaries) + sorted(frameworks.glob("*.dylib")):
         while True:
             foreign = [p for p in image_rpaths(image) if not p.startswith("@")]
             if not foreign:
@@ -219,10 +230,9 @@ def collect_and_rewrite(binary, frameworks):
     return staged_names
 
 
-def verify_bundle_paths(binary, frameworks):
+def verify_bundle_paths(images, frameworks):
     """Ninguna imagen puede referenciar rutas foráneas (p. ej. Homebrew)."""
-    images = [binary] + sorted(frameworks.glob("*.dylib"))
-    for image in images:
+    for image in list(images) + sorted(frameworks.glob("*.dylib")):
         for dep in otool_deps(image):
             if is_system_dependency(dep):
                 continue
@@ -239,10 +249,11 @@ def verify_bundle_paths(binary, frameworks):
                     f"{image.name}: LC_RPATH outside the bundle: {rpath}")
 
 
-def sign_ad_hoc(app, binary, frameworks):
+def sign_ad_hoc(app, binaries, frameworks):
     for dylib in sorted(frameworks.glob("*.dylib")):
         run(["codesign", "--force", "--sign", "-", str(dylib)])
-    run(["codesign", "--force", "--sign", "-", str(binary)])
+    for binary in binaries:
+        run(["codesign", "--force", "--sign", "-", str(binary)])
     run(["codesign", "--force", "--sign", "-", str(app)])
 
 
@@ -288,6 +299,22 @@ def check_preview(executable, cwd, timeout):
     print(f"Preview check: {executable.name} pintó y actualizó la Preview")
 
 
+def smoke_export(executable, cwd, timeout=120):
+    """`--help` sobre el paquete: dyld carga las dylibs del bundle y sale 0."""
+    try:
+        result = subprocess.run([str(executable), "--help"], cwd=str(cwd),
+                                capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(
+            f"Export smoke test timed out after {timeout}s") from None
+    output = (result.stdout or "") + (result.stderr or "")
+    if result.returncode != 0 or "uso:" not in (result.stdout or ""):
+        raise SystemExit(
+            f"Export smoke test failed for {executable.name} "
+            f"(exit {result.returncode}):\n{output[:4000]}")
+    print(f"Export smoke test: {executable.name} imprimió su uso y salió 0")
+
+
 def build_dmg(stage, dist, name, version):
     with tempfile.TemporaryDirectory(prefix="minmark-dmg-") as temp:
         root = Path(temp) / "dmg"
@@ -310,8 +337,10 @@ def main():
     version = tomllib.loads((ROOT / "ui/Cargo.toml").read_text())["package"]["version"]
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     binary = target / "release/minmark"
-    if not binary.is_file():
-        raise SystemExit(f"Build the release binary first: {binary}")
+    export_binary = target / "release/minmark_export"
+    for candidate in (binary, export_binary):
+        if not candidate.is_file():
+            raise SystemExit(f"Build the release binaries first: {candidate}")
     metadata = json.loads(subprocess.check_output([
         "cargo", "metadata", "--locked", "--format-version", "1",
         "--manifest-path", str(ROOT / "ui/Cargo.toml"),
@@ -323,28 +352,30 @@ def main():
     with tempfile.TemporaryDirectory(prefix="minmark-package-") as temp:
         stage = Path(temp) / name
         app = stage / "minmark.app"
-        contents, frameworks, app_binary = bundle_layout(app)
+        contents, frameworks, app_binary, app_export = bundle_layout(app)
         (contents / "MacOS").mkdir(parents=True)
         frameworks.mkdir()
         (contents / "Resources").mkdir()
         shutil.copy2(binary, app_binary)
+        shutil.copy2(export_binary, app_export)
         (contents / "Info.plist").write_bytes(
             plistlib.dumps(info_plist(version)))
-        collect_and_rewrite(app_binary, frameworks)
-        verify_bundle_paths(app_binary, frameworks)
-        sign_ad_hoc(app, app_binary, frameworks)
+        collect_and_rewrite([app_binary, app_export], frameworks)
+        verify_bundle_paths([app_binary, app_export], frameworks)
+        sign_ad_hoc(app, [app_binary, app_export], frameworks)
         for filename in ["LICENSE", "NOTICE", "README.md", "BUILDING.md",
                          "CHANGELOG.md"]:
             shutil.copy2(ROOT / filename, stage / filename)
         (stage / "INSTALL.txt").write_text(install_text(version))
         stage_notices(stage, metadata)
         libraries = []
-        for image in [app_binary] + sorted(frameworks.glob("*.dylib")):
+        for image in [app_binary, app_export] + sorted(frameworks.glob("*.dylib")):
             libraries.append(f"== {image.name} ==")
             libraries.append(subprocess.check_output(
                 ["otool", "-L", str(image)], text=True).rstrip())
         (stage / "shared-libraries.txt").write_text("\n".join(libraries) + "\n")
         check_preview(app_binary, stage, 240)
+        smoke_export(app_export, stage)
         # Comprobar primero el arranque en frío. El smoke termina a la fuerza
         # y puede dejar procesos auxiliares de WebKit cerrándose todavía.
         smoke_launch(app_binary, stage, SMOKE_SECONDS)

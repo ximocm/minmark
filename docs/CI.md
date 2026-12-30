@@ -40,8 +40,9 @@ fijadas a commits y el token del workflow solo tiene permiso de lectura.
 
 El job **CI success** solo pasa cuando toda la matriz termina correctamente.
 El job Linux prueba y compila en modo release, comprueba las bibliotecas
-compartidas y empaqueta el mismo binario. El artefacto `linux-x86_64` se conserva
-14 días y permite revisar el paquete desde la PR sin publicar una release.
+compartidas de los dos binarios y los empaqueta. El artefacto `linux-x86_64`
+se conserva 14 días y permite revisar el paquete desde la PR sin publicar una
+release.
 
 En Windows, la matriz instala GTK 4 con `gvsbuild 2026.12.0` (GTK 4.24.2,
 GLib 2.90.3), fijado a la toolchain ya validada para evitar cambiar GTK durante
@@ -53,13 +54,14 @@ versión de gvsbuild y la lista de proyectos. La matriz instala además WiX v6
 como herramienta `dotnet` (v5 dejó de tener soporte, ADR-005) y descarga de
 Microsoft, durante la ejecución, el instalador **offline** del WebView2
 Evergreen. `scripts/package-windows.py`
-recorre las tablas de importación PE de `minmark.exe` para copiar las DLLs
-no-sistema (GTK 4 y el cargador de WebView2 si está presente), arranca el
-ejecutable empaquetado bajo un tiempo de espera para descartar el error
-`0xC0000135` (DLL ausente) y produce el ZIP portátil (SRS §50.2), el MSI y
-el bundle Burn `minmark-<versión>-windows-x86_64.exe`, que instala el
-runtime de WebView2 solo si falta. El artefacto `windows-x86_64` se conserva
-14 días.
+recorre las tablas de importación PE de los dos ejecutables (`minmark.exe` y
+`minmark_export.exe`) para copiar las DLLs no-sistema (GTK 4 y el cargador de
+WebView2 si está presente), arranca el ejecutable empaquetado bajo un tiempo
+de espera para descartar el error `0xC0000135` (DLL ausente), ejecuta
+`minmark_export.exe --help` para validar el cierre de la CLI y produce el ZIP
+portátil (SRS §50.2), el MSI y el bundle Burn
+`minmark-<versión>-windows-x86_64.exe`, que instala el runtime de WebView2
+solo si falta. El artefacto `windows-x86_64` se conserva 14 días.
 
 En macOS, la matriz instala GTK 4 con Homebrew y
 `scripts/package-macos.py` construye `minmark.app`: copia las dylibs
@@ -67,10 +69,11 @@ no-sistema a `Contents/Frameworks` recorriendo `otool -L` y reescribe sus
 rutas con `install_name_tool` a `@executable_path`/`@loader_path` (sin
 referencias a `/opt/homebrew`), firma ad-hoc con `codesign`, comprueba que
 ninguna imagen queda con rutas foráneas, lanza el binario brevemente para
-descartar dylibs ausentes y genera el `.dmg` y el `.tar.gz`. El artefacto
-`macos-aarch64` se conserva 14 días.
+descartar dylibs ausentes, ejecuta `minmark_export --help` sobre el bundle y
+genera el `.dmg` y el `.tar.gz`. El `.app` lleva los dos binarios en
+`Contents/MacOS/`. El artefacto `macos-aarch64` se conserva 14 días.
 
-El `.tar.gz` incluye el ejecutable, documentación de instalación, `LICENSE`,
+El `.tar.gz` incluye los dos ejecutables, documentación de instalación, `LICENSE`,
 `NOTICE`, los archivos de licencia suministrados por las dependencias y los
 avisos de las fuentes embebidas de Typst. `SHA256SUMS` permite comprobar la
 integridad del archivo. El binario requiere GTK ≥ 4.10 y WebKitGTK 6.0; se

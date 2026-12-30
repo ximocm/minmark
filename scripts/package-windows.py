@@ -3,7 +3,8 @@
 
 The bundle embeds the WebView2 Evergreen offline installer downloaded by CI
 (ADR-005); set WEBVIEW2_INSTALLER to that file. GTK4 DLLs are discovered by
-walking the PE import tables of minmark.exe, never by hardcoded crate names.
+walking the PE import tables of minmark.exe and minmark_export.exe, never by
+hardcoded crate names.
 """
 
 import hashlib
@@ -138,7 +139,7 @@ def vc_redist_dirs():
 
 
 def collect_dlls(exe):
-    """Cierre de DLLs no-sistema que minmark.exe necesita para arrancar."""
+    """Cierre de DLLs no-sistema que el ejecutable necesita para arrancar."""
     system32 = system32_dir()
     search = [exe.parent] + path_dirs() + [GTK_BIN_FALLBACK]
     staged = {}
@@ -171,6 +172,20 @@ def collect_dlls(exe):
             treat(name)
     if missing:
         raise SystemExit("Missing shared libraries:\n" + "\n".join(sorted(set(missing))))
+    return staged
+
+
+def collect_dlls_for(exes):
+    """Cierre fusionado de los ejecutables dados: cada uno aporta sus DLLs y
+    un mismo nombre resuelto a dos orígenes distintos detendría el paquete."""
+    staged = {}
+    for exe in exes:
+        for name, source in collect_dlls(exe).items():
+            previous = staged.get(name)
+            if previous is not None and previous != source:
+                raise SystemExit(
+                    f"Conflicting sources for {name}: {previous} and {source}")
+            staged.setdefault(name, source)
     return staged
 
 
@@ -246,6 +261,10 @@ def install_text(version):
         "Portable ZIP: unzip this archive anywhere and run minmark.exe. The\n"
         "GTK 4 DLLs it needs are included in the same directory; the WebView2\n"
         "Runtime must already be installed on the machine.\n"
+        "\n"
+        "The ZIP also contains minmark_export.exe, a command-line tool that\n"
+        "exports a project's compositions to PDF without opening the editor:\n"
+        "  minmark_export.exe <project-folder> [output.pdf]\n"
         "\n"
         f"MSI (minmark-{version}-windows-x86_64.msi): installs minmark for all\n"
         "users under Program Files with a Start Menu shortcut.\n"
@@ -352,6 +371,24 @@ def smoke_launch(exe, cwd, seconds):
     print(f"Smoke test: {exe.name} stayed alive for {seconds}s")
 
 
+def smoke_export(exe, cwd, timeout=120):
+    """`--help` sobre el paquete: el proceso carga sus DLLs y sale 0.
+
+    Una DLL ausente aborta antes de main() (0xC0000135), así que esta
+    ejecución breve valida el cierre de dependencias de minmark_export sin
+    necesidad de GUI.
+    """
+    result = subprocess.run([str(exe), "--help"], cwd=str(cwd),
+                            env=isolated_environment(exe),
+                            capture_output=True, text=True, timeout=timeout)
+    output = (result.stdout or "") + (result.stderr or "")
+    if result.returncode != 0 or "uso:" not in (result.stdout or ""):
+        raise SystemExit(
+            f"Export smoke test failed for {exe.name} "
+            f"(exit {result.returncode}):\n{output[:4000]}")
+    print(f"Export smoke test: {exe.name} imprimió su uso y salió 0")
+
+
 def check_preview(exe, cwd, timeout):
     """`--check-preview` sobre el paquete (ISSUE-57): la Preview debe pintar,
     seguir las ediciones y renderear el tema oscuro con contraste."""
@@ -447,8 +484,10 @@ def main():
     version = tomllib.loads((ROOT / "ui/Cargo.toml").read_text())["package"]["version"]
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     binary = target / "release/minmark.exe"
-    if not binary.is_file():
-        raise SystemExit(f"Build the release binary first: {binary}")
+    export_binary = target / "release/minmark_export.exe"
+    for candidate in (binary, export_binary):
+        if not candidate.is_file():
+            raise SystemExit(f"Build the release binaries first: {candidate}")
     metadata = json.loads(subprocess.check_output([
         "cargo", "metadata", "--locked", "--format-version", "1",
         "--manifest-path", str(ROOT / "ui/Cargo.toml"),
@@ -461,7 +500,8 @@ def main():
         stage = Path(temp) / name
         stage.mkdir()
         shutil.copy2(binary, stage / "minmark.exe")
-        dlls = collect_dlls(binary)
+        shutil.copy2(export_binary, stage / "minmark_export.exe")
+        dlls = collect_dlls_for([binary, export_binary])
         for dll_name, source in sorted(dlls.items(), key=lambda item: item[0].lower()):
             shutil.copy2(source, stage / dll_name)
         stage_gtk_resources(stage, dlls)
@@ -476,6 +516,7 @@ def main():
                     sorted(dlls.items(), key=lambda item: item[0].lower())))
         smoke_launch(stage / "minmark.exe", stage, SMOKE_SECONDS)
         check_preview(stage / "minmark.exe", stage, 240)
+        smoke_export(stage / "minmark_export.exe", stage)
 
         archive = dist / f"{name}.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:

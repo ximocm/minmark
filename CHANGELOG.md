@@ -14,7 +14,11 @@ El estado del trabajo pendiente se mantiene en GitHub Issues.
 - `minmark_export`: comando para exportar a PDF las composiciones declaradas
   en el `.mdproject.toml` sin abrir el editor
   (`minmark_export <carpeta-proyecto> [salida.pdf]`); sin destino explícito
-  escribe `<nombre-de-la-composición>.pdf` en la carpeta del proyecto.
+  escribe `<nombre-de-la-composición>.pdf` en la carpeta del proyecto. Se
+  incluye en los tres paquetes de release: junto a `minmark.exe` en Windows
+  (ZIP/MSI/bundle), en el `.tar.gz` de Linux y dentro de `minmark.app` en
+  macOS; los scripts de empaquetado verifican su arranque (`--help`) con el
+  mismo entorno aislado que el editor.
 
 ### Corregido
 
