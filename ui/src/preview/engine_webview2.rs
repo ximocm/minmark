@@ -491,7 +491,8 @@ glib::wrapper! {
     /// toplevel. Su clase subclaseada traduce realize/map/unmap y
     /// size_allocate al estado [`Shared`] del motor.
     pub struct Webview2Host(ObjectSubclass<imp::Host>)
-        @extends gtk::Widget, gtk::Box;
+        @extends gtk::Box, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
 }
 
 impl Webview2Host {
